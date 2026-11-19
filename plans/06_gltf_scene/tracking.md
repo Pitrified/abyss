@@ -27,7 +27,7 @@ Analysis, the patterns carried over from a Cycles project, and the open question
 
 | #  | Phase                                   | Plan                                           | Status  |
 | -- | --------------------------------------- | ---------------------------------------------- | ------- |
-| 1  | a glTF model in the page, rate tier     | [`01_page_gltf.md`](01_page_gltf.md)           | planned |
+| 1  | a glTF model in the page, rate tier     | [`01_page_gltf.md`](01_page_gltf.md)           | in progress |
 | 2  | Blender to GLB, three test objects      | [`02_blender_export.md`](02_blender_export.md) | planned |
 | 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | planned |
 
@@ -68,3 +68,27 @@ Append-only. Newest at the bottom.
   maths changes; the panel's viewing angle is what no scale changes. The room is modelled at real
   size and `scale` swept on the Pixel (phase 3). Q13 raised and answered a: objects written fresh,
   generic sibling builders ported where better, no dependency on the sibling repository.
+- 2026-11-19 : committed (`c806ade`); **phase 1 started.** Reviewed first. Corrections:
+  `/models/face_landmarker.task` already exists, so the `/models/` route serves the models folder
+  with that one path matched first (a test pins it). Q5's "AgX on every page" is refined, not
+  reopened: one pipeline means sRGB output everywhere and AgX on what is lit; display colours
+  (the wireframe's palette, and splats, which Spark never tone maps) are not tone mapped, which is
+  also what AgX is for. Found: with the old linear output, Spark converted splat colours to linear
+  and nothing encoded them back, so **every splat was drawn too dark**; the pure 0/255 test colours
+  could not show it. sRGB output fixes it.
+- 2026-11-19 : **page path done, headless.** `GLTFLoader` and its two imports, `HDRLoader` and
+  `RoomEnvironment` vendored; `/models/` serves `~/data/models/`; `loadPlacement(route, name)`
+  shared by splats and models; `model=` loads a GLB or glTF, lit by the placement's HDRI through
+  PMREM or by `RoomEnvironment`, no lights. `abyss.ui.tonemap` ports three's AgX and sRGB GLSL;
+  `abyss.ui.model` writes a GLB of five unlit mid-tone octahedra by hand (no library). Read back in
+  `make e2e` within 2 px of the Python projection, in the predicted colour within 4/255, for three
+  eyes, first time. Broken on purpose, each fails all three: tone mapping off (the red marker came
+  back 48, 56, 203 against 75, 89, 194 predicted), camera at the origin, model mirrored in x.
+  Wireframe and splat readbacks unchanged. `make check` 334, `make e2e` 57.
+- 2026-11-19 : public model: Poly Haven's CC0 "Arm Chair 01" (1k, 5,626 triangles, 0.8 MB) and the
+  CC0 "Small Empty Room 1" HDRI (1.5 MB) in `~/data/models/`, sources in `SOURCES.md` there.
+  Drawn headless on g7's Quadro (`--use-angle=vulkan`): textured, upright, front to the viewer,
+  no rotation needed, so glTF's frame is the screen frame as planned. Placed by hand at real size
+  3.5 m back with its floor 1.4 m below the eye: through the phone's 71 x 155 mm window from 30 cm
+  the view mostly looks down from the camera at the top, and a 0.85 m chair needs about 3.5 m to
+  fit across.

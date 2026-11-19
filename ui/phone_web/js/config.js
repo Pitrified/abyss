@@ -14,12 +14,14 @@ export async function loadConfig({ camera, viewer, screen } = {}) {
   return response.json();
 }
 
-// Where a splat file is and how it sits in the screen frame: { file,
-// position, quaternion as x y z w, scale }, from /splats/<name>.json.
-export async function loadSplatPlacement(name) {
-  const response = await fetch(`/splats/${encodeURIComponent(name)}.json`);
+// Where a splat or model file is and how it sits in the screen frame: { file,
+// position, quaternion as x y z w, scale }, from /<route>/<name>.json, where
+// route is "splats" or "models". A model's may also name an `environment`, an
+// HDRI beside it.
+export async function loadPlacement(route, name) {
+  const response = await fetch(`/${route}/${encodeURIComponent(name)}.json`);
   if (!response.ok) {
-    const err = new Error(`splat ${name}: ${response.status} ${await response.text()}`);
+    const err = new Error(`${route} ${name}: ${response.status} ${await response.text()}`);
     err.name = "ConfigError";
     throw err;
   }

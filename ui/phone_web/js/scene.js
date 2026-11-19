@@ -6,15 +6,24 @@
 // multiplies projection x translation to the eye x identity model, which is
 // exactly the matrix abyss computed.
 
+//
+// One colour pipeline for every page: sRGB output, and AgX tone mapping for
+// what is lit, which is scene-linear light. What is already a display colour
+// is not tone mapped: the wireframe's palette (toneMapped off) and a splat,
+// which is a photograph (Spark never applies tone mapping). So a BGR colour
+// the scene names comes out of the canvas as that BGR colour.
+
 import * as THREE from "three";
 
-const rgb = ([b, g, r]) => new THREE.Color(r / 255, g / 255, b / 255);
+// A scene colour, BGR 0 to 255, as display (sRGB) values.
+const rgb = ([b, g, r]) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
 export class SceneView {
   constructor(canvas, sceneDoc) {
     // preserveDrawingBuffer so a test can read the frame back after drawing.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.setClearColor(rgb(sceneDoc.background));
     this.scene = new THREE.Scene();
     const positions = sceneDoc.segments.flat(2);
@@ -25,7 +34,8 @@ export class SceneView {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
+    const material = new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false });
+    const lines = new THREE.LineSegments(geometry, material);
     lines.frustumCulled = false;
     this.scene.add(lines);
     this.camera = new THREE.Camera();
@@ -73,6 +83,50 @@ export class SceneView {
     this.scene.add(mesh);
     this.splatMesh = mesh;
     return mesh.numSplats;
+  }
+
+  // A glTF model, placed in the screen frame by its placement file
+  // (/models/<name>.json); glTF is metric and y-up with its front at +z, as
+  // the screen frame is. The loaders are imported only here, as Spark is.
+  // There are no lights: a scene's light is baked into its textures, and the
+  // environment map gives the reflections. Resolves to what was loaded.
+  async addModel(placement) {
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const gltf = await new GLTFLoader().loadAsync(`/models/${encodeURI(placement.file)}`);
+    const model = gltf.scene;
+    model.position.set(...placement.position);
+    model.quaternion.set(...placement.quaternion);
+    model.scale.setScalar(placement.scale);
+    this.scene.environment = await this.loadEnvironment(placement.environment);
+    this.scene.add(model);
+    let meshes = 0;
+    let triangles = 0;
+    model.traverse((node) => {
+      if (!node.isMesh) return;
+      meshes += 1;
+      const { index, attributes } = node.geometry;
+      triangles += (index ? index.count : attributes.position.count) / 3;
+    });
+    return { meshes, triangles };
+  }
+
+  // The environment map: an HDRI beside the model, or three's generated room
+  // when the placement names none. Prefiltered once for every roughness.
+  async loadEnvironment(file) {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    let target;
+    if (file) {
+      const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js");
+      const hdr = await new HDRLoader().loadAsync(`/models/${encodeURI(file)}`);
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      target = pmrem.fromEquirectangular(hdr);
+      hdr.dispose();
+    } else {
+      const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+      target = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    }
+    pmrem.dispose();
+    return target.texture;
   }
 
   // Width and height in CSS pixels; the canvas holds `pixelRatio` drawn pixels

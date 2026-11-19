@@ -30,6 +30,13 @@ files = [
     "build/three.core.js",
     # Spark imports it as three/addons/postprocessing/Pass.js.
     "examples/jsm/postprocessing/Pass.js",
+    # glTF models: the loader and the two files it imports, the HDRI loader,
+    # and the generated room used when a model names no HDRI.
+    "examples/jsm/loaders/GLTFLoader.js",
+    "examples/jsm/utils/BufferGeometryUtils.js",
+    "examples/jsm/utils/SkeletonUtils.js",
+    "examples/jsm/loaders/HDRLoader.js",
+    "examples/jsm/environments/RoomEnvironment.js",
 ]
 
 [npm."@sparkjsdev/spark"]

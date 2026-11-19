@@ -204,6 +204,24 @@ more is 10, below that 1.
 glass, and how large and how deep should it be. The placement files are edited on g7; a reload picks
 the change up.
 
+## 7. A glTF model, on the Pixel
+
+The models are on g7 in `~/data/models/`, each with a placement file
+(see `docs/guides/ui_harness.md`, "Models"); `~/data/models/SOURCES.md` says where each came from.
+`armchair` is Poly Haven's CC0 "Arm Chair 01" at 1k textures, lit by a CC0 HDRI of a small room,
+about 2.4 MB in all, 3.5 m behind the panel at its real size.
+
+**Look**, tapping once for fullscreen, and move your head: the chair should stay put behind the
+glass while the panel's edges cut it differently.
+
+```
+https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel7pro&delegate=GPU&model=armchair
+```
+
+**Record**: after ten seconds of tracking, tap **log** and paste it here: the summary lines carry
+the fps and the `draw` median, and the `model` line the triangle count. And a sentence on how it
+looks: upright, real-sized, does the varnish catch the light as the head moves.
+
 ## Log template
 
 ```markdown

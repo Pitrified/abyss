@@ -34,6 +34,7 @@ uv run --no-sync playwright install chromium
 | `/config.json?camera=&viewer=&screen=` | device configs from `abyss_devices.py` and the constants of the maths |
 | `/scene.json?screen=` | the scene for that panel, as segments from `abyss.render.scene.window_box` |
 | `/splats/<name>` | `~/data/splats/`: Gaussian splats and their placement files; `make e2e` serves `build/splats/` instead |
+| `/models/<path>` | `~/data/models/`: glTF models, their textures, HDRIs and placement files; `make e2e` serves `build/models/` instead. The face model's path is matched first |
 
 `ui/vendor.toml` is the only third-party thing in git. Each npm package is pinned by version and by
 the integrity hash the registry publishes; `make vendor` checks every tarball against it and records
@@ -68,6 +69,7 @@ length, the filter width) come from `/config.json`, built from the Python module
 | `delegate=GPU` | MediaPipe delegate; CPU by default |
 | `fps=<float>` | the clip's frame rate, for VIDEO-mode timestamps; default 30, which `make clip` writes |
 | `splat=<name>` | also draw the Gaussian splat placed by `/splats/<name>.json`; needs `screen=` |
+| `model=<name>` | also draw the glTF model placed by `/models/<name>.json`; needs `screen=` |
 | `keep=<fraction>` | thin the splat evenly to this share of its splats; thinned splats keep their base colour only |
 | `sweep=<k,k,...>` | camera only: draw the splat at each share in turn, 3 s to settle and 7 s measured, logging the rate tier of each and a table at the end on `window.abyss.sweep` |
 
@@ -107,6 +109,35 @@ folder of downscaled copies trains at that size. Each step is skipped when its o
 SwiftShader draws a real splat at about 2 s a frame, so `make e2e` uses a five-point splat that
 `abyss.ui.splat` writes. On g7, Chromium uses the GPU with `--use-angle=vulkan` (seen: 2M splats at
 40 fps at the Pixel's resolution, headless).
+
+## Models
+
+A glTF model (`.glb`, or `.gltf` with its files beside it) is placed the same way, by
+`~/data/models/<name>.json`:
+
+```json
+{"file": "chair/chair_1k.gltf", "position": [0.0, -0.05, -0.2], "quaternion": [0, 0, 0, 1], "scale": 1, "environment": "studio_1k.hdr"}
+```
+
+`file` and `environment` are paths below `~/data/models/`. glTF is metric, `y` up, with an asset's
+front facing `+z`, which is the screen frame's own convention, so a model needs no rotation and,
+at `scale` 1, is its real size. There are no lights in the page: the light of a scene is baked into
+its textures, and the environment map gives the reflections. `environment` names an equirectangular
+`.hdr`; without one the model is lit by three's generated `RoomEnvironment`.
+`window.abyss.model` holds `{ name, file, meshes, triangles }` once it is loaded.
+
+`make e2e` checks the model path with a GLB of five unlit octahedra that `abyss.ui.model` writes,
+in mid-tone colours, at the test splat's points: each is looked for at its Python-projected pixel
+in the colour `abyss.ui.tonemap` predicts.
+
+## Colour
+
+Every page has one colour pipeline: sRGB output and AgX tone mapping. AgX applies to what is lit,
+which is scene-linear light, so a highlight rolls off rather than clipping. What is already a
+display colour is not tone mapped: the wireframe's palette (`toneMapped: false`) and a splat, which
+is a photograph (Spark never tone maps). So a colour the scene names is the colour on the canvas.
+`abyss.ui.tonemap` is a numpy port of three's AgX and sRGB GLSL, which is how a test predicts the
+pixel a lit colour becomes.
 
 Every frame also updates `window.abyss.timing`: `last` and a rolling `median` over 60 frames of
 `landmarker`, `eye`, `matrix` and `draw` in milliseconds, their `total`, the frame `interval`, and

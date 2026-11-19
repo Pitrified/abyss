@@ -12,6 +12,9 @@ One static server for every UI under ``ui/``, standard library only. Routes:
 - ``/clips/<name>``: generated clips from ``build/clips/``.
 - ``/splats/<name>``: Gaussian splats and their placement files, from
   ``~/data/splats/``, outside the repository.
+- ``/models/<path>``: glTF models, their textures and placement files, from
+  ``~/data/models/``, outside the repository. The face model's path above is
+  matched first, so a file of that name in the folder is never served.
 - ``/version.js``: ``export const VERSION``, a hash of every file under ``ui/``,
   computed per request. The page shows it, so a stale copy in the browser is
   visible as an old hash.
@@ -90,7 +93,9 @@ CONTENT_SECURITY_POLICY = "; ".join(CSP_DIRECTIVES)
 IMPORT_MAP = re.compile(rb'<script type="importmap">(.*?)</script>', re.DOTALL)
 """An inline import map, its text as the browser hashes it."""
 
-COMPRESSIBLE = frozenset({".html", ".js", ".mjs", ".css", ".json", ".wasm"})
+COMPRESSIBLE = frozenset(
+    {".html", ".js", ".mjs", ".css", ".json", ".wasm", ".gltf", ".bin", ".hdr"}
+)
 """Suffixes worth gzipping. Images, clips and the model are compressed already."""
 
 GZIP_MIN_BYTES = 1024
@@ -110,6 +115,11 @@ CONTENT_TYPES = {
     ".mjpeg": "video/x-motion-jpeg",
     ".jpg": "image/jpeg",
     ".png": "image/png",
+    ".webp": "image/webp",
+    ".gltf": "model/gltf+json",
+    ".glb": "model/gltf-binary",
+    ".bin": "application/octet-stream",
+    ".hdr": "image/vnd.radiance",
 }
 
 
@@ -123,6 +133,7 @@ class ServeConfig:
     manifest: Manifest
     model_path: Path | None = None
     splats_dir: Path | None = None
+    models_dir: Path | None = None
 
     @classmethod
     def default(cls) -> "ServeConfig":
@@ -139,6 +150,7 @@ class ServeConfig:
             paths.clips_fol,
             load_manifest(),
             splats_dir=paths.splats_fol,
+            models_dir=paths.models_fol,
         )
 
 
@@ -291,7 +303,9 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         elif path.startswith("/clips/"):
             self.send_inside(self.config.clips_dir, path.removeprefix("/clips/"))
         elif path.startswith("/splats/"):
-            self.send_splat(path.removeprefix("/splats/"))
+            self.send_data(self.config.splats_dir, path.removeprefix("/splats/"))
+        elif path.startswith("/models/"):
+            self.send_data(self.config.models_dir, path.removeprefix("/models/"))
         else:
             self.send_inside(self.config.ui_root, path)
 
@@ -369,16 +383,17 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         path = self.config.model_path or ModelManager().ensure_model("face_landmarker")
         self.send_file(path)
 
-    def send_splat(self, relative: str) -> None:
-        """Send a splat or its placement file, if a splats folder is configured.
+    def send_data(self, folder: Path | None, relative: str) -> None:
+        """Send a file from a data folder outside the repository, if one is set.
 
         Args:
-            relative: The URL path below ``/splats/``.
+            folder: The splats or models folder, or None if not configured.
+            relative: The URL path below the route.
         """
-        if self.config.splats_dir is None:
-            self.send_error(HTTPStatus.NOT_FOUND, "no splats folder configured")
+        if folder is None:
+            self.send_error(HTTPStatus.NOT_FOUND, "no folder configured for this route")
             return
-        self.send_inside(self.config.splats_dir, relative)
+        self.send_inside(folder, relative)
 
     def send_inside(self, root: Path, relative: str) -> None:
         """Send a file from under a folder, ``index.html`` for a folder.

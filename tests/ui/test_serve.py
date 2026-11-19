@@ -44,6 +44,12 @@ def config(tmp_path: Path, fake_package) -> ServeConfig:
     splats = tmp_path / "splats"
     splats.mkdir()
     (splats / "s.json").write_text('{"file": "s.ply"}')
+    models = tmp_path / "models"
+    (models / "room").mkdir(parents=True)
+    (models / "m.json").write_text('{"file": "room/m.gltf"}')
+    (models / "room" / "m.gltf").write_text('{"asset": {"version": "2.0"}}')
+    (models / "m.glb").write_bytes(b"glTF")
+    (models / "face_landmarker.task").write_bytes(b"not the model")
     return ServeConfig(
         ui,
         cache,
@@ -51,6 +57,7 @@ def config(tmp_path: Path, fake_package) -> ServeConfig:
         Manifest((pkg,), ()),
         model_path=model,
         splats_dir=splats,
+        models_dir=models,
     )
 
 
@@ -304,3 +311,30 @@ def test_splats_route_without_a_folder_is_404(config: ServeConfig) -> None:
     """A server with no splats folder answers 404 rather than guessing one."""
     with running_server(replace(config, splats_dir=None)) as url:
         assert get(url, "/splats/s.json").status == 404
+
+
+def test_models_route_serves_inside_its_folder(base: str) -> None:
+    """Model files come from the models folder, subfolders included, not above it."""
+    response = get(base, "/models/m.json")
+    assert response.status == 200
+    assert response.getheader("Content-Type") == "application/json"
+    gltf = get(base, "/models/room/m.gltf")
+    assert gltf.status == 200
+    assert gltf.getheader("Content-Type") == "model/gltf+json"
+    assert get(base, "/models/m.glb").getheader("Content-Type") == "model/gltf-binary"
+    assert get(base, "/models/../secret.txt").status == 403
+    assert get(base, "/models/missing.glb").status == 404
+
+
+def test_face_model_is_not_shadowed_by_the_models_folder(base: str) -> None:
+    """The landmarker's path is matched first: a file of that name is never served."""
+    conn_base = urlsplit(base)
+    conn = http.client.HTTPConnection(conn_base.hostname or "", conn_base.port)
+    conn.request("GET", "/models/face_landmarker.task")
+    assert conn.getresponse().read() == b"model"
+
+
+def test_models_route_without_a_folder_is_404(config: ServeConfig) -> None:
+    """A server with no models folder answers 404 rather than guessing one."""
+    with running_server(replace(config, models_dir=None)) as url:
+        assert get(url, "/models/m.json").status == 404

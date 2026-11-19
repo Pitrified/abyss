@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in progress
 priority: 0
 description: |
   A glTF scene with physically based materials and real lighting in the phone page, drawn with
@@ -171,7 +171,9 @@ a Bevel *modifier* applied to the mesh.
   the file, its own cached environment, nothing in abyss's environment or on the system.
 - **Everything procedural is baked** (Q3), and **so is the light** (Q4): the scenes are static, so
   the page has no real-time lights, only baked textures and an environment map.
-- **One colour pipeline** (Q5): sRGB output and AgX on every page, wireframe and splats included.
+- **One colour pipeline** (Q5): sRGB output on every page, AgX on everything lit. Display colours
+  (the wireframe's palette, a splat) are not tone mapped, so a colour the scene names reaches the
+  canvas unchanged; Spark never tone maps anyway. Refined in phase 1, see its log line.
 - A synthetic GLB written by Python for the headless test (Q6); models in `~/data/models/` at
   `/models/` (Q7); JPEG or WebP textures, KTX2 only if size or memory forces it (Q8); a Cycles
   render at the page's own frustum as the reference (Q9); the patterns go to

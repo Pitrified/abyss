@@ -7,6 +7,7 @@
 //   viewer=<key>     viewer registry key
 //   screen=<key>     screen registry key; draws the scene for that panel
 //   splat=<name>     a Gaussian splat in the scene too, from /splats/; needs screen=
+//   model=<name>     a glTF model in the scene too, from /models/; needs screen=
 //   keep=<fraction>  thin the splat to this share of its splats, for rate tests
 //   sweep=<k,k,...>  camera only: draw the splat at each share in turn and log
 //                    the rate of each; see sweep.js
@@ -20,7 +21,7 @@
 
 import { eachFrame, openCamera } from "./camera.js";
 import { decodeFrame, loadClip } from "./clip_source.js";
-import { loadConfig, loadScene, loadSplatPlacement } from "./config.js";
+import { loadConfig, loadPlacement, loadScene } from "./config.js";
 import { VERSION } from "/version.js";
 import { fullscreenOnTap } from "./display.js";
 import { drawEye, drawFrame } from "./draw.js";
@@ -74,6 +75,7 @@ function makeDrawer(config, sceneDoc) {
       last = view;
     },
     addSplat: (placement, keep) => sceneView.addSplat(placement, keep),
+    addModel: (placement) => sceneView.addModel(placement),
     useKeep: (keep) => sceneView.useKeep(keep),
     // Spark sorts in a worker and shows the result on a later frame, so a
     // view that never changes is redrawn every frame rather than once.
@@ -268,10 +270,24 @@ async function addSplat(draw) {
   }
   const keep = Number(params.get("keep") ?? 1);
   loading("splat");
-  const placement = await loadSplatPlacement(name);
+  const placement = await loadPlacement("splats", name);
   const count = await draw.addSplat(placement, keep);
   state.splat = { name, keep, count, drawn: 0 };
   log(`splat ${name} ${placement.file}: ${count} splats, keep ${keep}`);
+}
+
+async function addModel(draw) {
+  const name = params.get("model");
+  if (!draw) {
+    const err = new Error("model= needs screen= to draw anything");
+    err.name = "ParameterError";
+    throw err;
+  }
+  loading("model");
+  const placement = await loadPlacement("models", name);
+  const { meshes, triangles } = await draw.addModel(placement);
+  state.model = { name, file: placement.file, meshes, triangles };
+  log(`model ${name} ${placement.file}: ${meshes} meshes, ${triangles} triangles`);
 }
 
 async function main() {
@@ -290,6 +306,7 @@ async function main() {
   const draw = makeDrawer(config, screen ? await loadScene(screen) : null);
   if (draw) document.body.classList.add("with-scene");
   if (params.has("splat")) await addSplat(draw);
+  if (params.has("model")) await addModel(draw);
   fullscreenOnTap();
   if (params.has("eye")) {
     loading(null);

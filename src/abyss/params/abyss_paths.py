@@ -26,6 +26,8 @@ class AbyssPaths:
         self.pose_fol = Path.home() / "data" / "pose"
         # Gaussian splats and their placement files, outside the repository
         self.splats_fol = Path.home() / "data" / "splats"
+        # glTF models and their placement files, outside the repository
+        self.models_fol = Path.home() / "data" / "models"
         # browser UIs, each a folder of static files
         self.ui_fol = self.root_fol / "ui"
         # third-party files the UIs load: the manifest in git, the files outside it
@@ -35,6 +37,7 @@ class AbyssPaths:
         self.build_fol = self.root_fol / "build"
         self.clips_fol = self.build_fol / "clips"
         self.test_splats_fol = self.build_fol / "splats"
+        self.test_models_fol = self.build_fol / "models"
 
     def __str__(self) -> str:
         """Return the string representation of the object."""
@@ -45,8 +48,10 @@ class AbyssPaths:
         s += f"     data_fol: {self.data_fol}\n"
         s += f"     pose_fol: {self.pose_fol}\n"
         s += f"   splats_fol: {self.splats_fol}\n"
+        s += f"   models_fol: {self.models_fol}\n"
         s += f"       ui_fol: {self.ui_fol}\n"
         s += f"   vendor_fol: {self.vendor_fol}\n"
         s += f"    clips_fol: {self.clips_fol}\n"
         s += f"test_splats_fol: {self.test_splats_fol}\n"
+        s += f"test_models_fol: {self.test_models_fol}\n"
         return s.rstrip()

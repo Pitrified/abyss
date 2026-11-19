@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in progress
 ---
 
 # Phase 1 - a glTF model in the page, rate tier
@@ -14,8 +14,9 @@ Context: [`00_start.md`](00_start.md) Q1, Q4, Q5, Q6, Q7, Q8.
 
 1. `GLTFLoader` vendored, and a `model=<name>` page parameter that loads `/models/<name>.json`
    and the GLB it names, placed in the screen frame.
-2. One colour pipeline on every page (Q5): sRGB output and AgX tone mapping, the wireframe and
-   splat pages included, with the readback tests comparing through the same curve.
+2. One colour pipeline on every page (Q5): sRGB output, and AgX tone mapping on what is lit.
+   Display colours (the wireframe's palette, splats) are not tone mapped, so the existing
+   readbacks hold as they are; the model readback compares through a numpy port of AgX.
 3. A model lit by an environment map only, no real-time lights (Q4).
 4. A synthetic GLB checked headless at Python-projected pixels.
 5. A public CC0 model on the Pixel, with its rate tier, tracking running.
@@ -27,13 +28,14 @@ Context: [`00_start.md`](00_start.md) Q1, Q4, Q5, Q6, Q7, Q8.
   HDRI (it imports only `three`; `RGBELoader` is a deprecated alias since r180), added to the three
   entry in `ui/vendor.toml`. Checked against 0.186.1 on unpkg, 2026-11-19.
 - **Colour pipeline (Q5).** `SceneView` sets `SRGBColorSpace` output and `AgXToneMapping` for every
-  scene. The readback tests (wireframe, splat, model) compare against Python colours passed through
-  the same transform: sRGB encoding and three.js's AgX, ported to numpy from three's own shader
-  source so the two cannot drift. Test first: a numpy port that reproduces a frame three drew of a
-  colour ramp. Saturated test colours lose saturation through AgX; check they stay distinct, and
-  pick new ones if not. The splats are checked by eye on the Pixel for a washed-out look.
+  scene; the wireframe's material sets `toneMapped: false`, and Spark does not tone map, so display
+  colours pass unchanged and their readbacks need no change. The model readback compares against
+  colours passed through sRGB encoding and three.js's AgX, ported to numpy from three's own shader
+  source so the two cannot drift. Test colours are mid-tones, which a wrong curve cannot hide.
+  The splats are checked by eye on the Pixel: they were drawn too dark before.
 - **Serve (Q7).** `AbyssPaths.models_fol` at `~/data/models/`, a `/models/` route on the same
-  `send_inside` handler as `/splats/`, `ServeConfig.models_dir`. Tests in `tests/ui/test_serve.py`
+  `send_inside` handler as `/splats/`, `ServeConfig.models_dir`. `/models/face_landmarker.task`
+  already exists and is matched first. Tests in `tests/ui/test_serve.py`
   beside the splat ones.
 - **Placement.** The splat placement shape (`file`, `position`, `quaternion`, `scale`), read by the
   same loader in `config.js`, generalised rather than copied. An optional `environment` names the
@@ -58,7 +60,7 @@ Context: [`00_start.md`](00_start.md) Q1, Q4, Q5, Q6, Q7, Q8.
 
 ## Done when
 
-- `make check` and `make e2e` pass with every page on sRGB and AgX; the synthetic GLB reads back
+- `make check` and `make e2e` pass with every page on the one pipeline; the synthetic GLB reads back
   within 2 px for three eyes, and the deliberate breakages fail.
 - The public model draws on the Pixel and moves with the eye; its rate tier is in the log.
 - The splat and wireframe pages draw as before, apart from the tone curve, checked on the Pixel.

@@ -20,6 +20,7 @@ from abyss.ui.browser import PageLog
 from abyss.ui.browser import open_page
 from abyss.ui.browser import start_chromium
 from abyss.ui.clip import write_clip
+from abyss.ui.model import write_test_model
 from abyss.ui.serve import ServeConfig
 from abyss.ui.serve import running_server
 from abyss.ui.splat import write_test_splat
@@ -47,9 +48,16 @@ def splats() -> Path:
 
 
 @pytest.fixture(scope="session")
-def base_url(clip: Path, splats: Path) -> Iterator[str]:
+def models() -> Path:
+    """Write the synthetic test model, served instead of ~/data/models."""
+    return write_test_model()
+
+
+@pytest.fixture(scope="session")
+def base_url(clip: Path, splats: Path, models: Path) -> Iterator[str]:
     """Serve the UIs on a free port."""
-    with running_server(replace(ServeConfig.default(), splats_dir=splats)) as url:
+    config = replace(ServeConfig.default(), splats_dir=splats, models_dir=models)
+    with running_server(config) as url:
         yield url
 
 
