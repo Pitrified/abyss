@@ -22,9 +22,10 @@ Context: [`00_start.md`](00_start.md) Q1, Q4, Q5, Q6, Q7, Q8.
 
 ## Plan
 
-- **Vendor.** `examples/jsm/loaders/GLTFLoader.js` and whatever it imports (expected:
-  `utils/BufferGeometryUtils.js`; check the file), and `RGBELoader` or its successor for the HDRI,
-  added to the three entry in `ui/vendor.toml`.
+- **Vendor.** `examples/jsm/loaders/GLTFLoader.js` and the two files it imports,
+  `utils/BufferGeometryUtils.js` and `utils/SkeletonUtils.js`, and `loaders/HDRLoader.js` for the
+  HDRI (it imports only `three`; `RGBELoader` is a deprecated alias since r180), added to the three
+  entry in `ui/vendor.toml`. Checked against 0.186.1 on unpkg, 2026-11-19.
 - **Colour pipeline (Q5).** `SceneView` sets `SRGBColorSpace` output and `AgXToneMapping` for every
   scene. The readback tests (wireframe, splat, model) compare against Python colours passed through
   the same transform: sRGB encoding and three.js's AgX, ported to numpy from three's own shader

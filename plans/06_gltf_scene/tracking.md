@@ -15,6 +15,8 @@ Analysis, the patterns carried over from a Cycles project, and the open question
   the page has no real-time lights. The light bake is a light map under physically based
   materials, reflections from an environment map (Q11b), kept open to experiments with the
   alternatives.
+- **A small room at real size** (Q12), its apparent size set by the placement's `scale`, swept on
+  the Pixel; objects written fresh in abyss, generic sibling builders ported where better (Q13).
 - **One colour pipeline** (Q5): sRGB output and AgX on every page; readback tests compare through
   a numpy port of the same transform.
 - A synthetic GLB for the headless test (Q6); models at `~/data/models/`, `/models/` (Q7); JPEG or
@@ -27,7 +29,7 @@ Analysis, the patterns carried over from a Cycles project, and the open question
 | -- | --------------------------------------- | ---------------------------------------------- | ------- |
 | 1  | a glTF model in the page, rate tier     | [`01_page_gltf.md`](01_page_gltf.md)           | planned |
 | 2  | Blender to GLB, three test objects      | [`02_blender_export.md`](02_blender_export.md) | planned |
-| 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | draft   |
+| 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | planned |
 
 Status values: draft / planned / in progress / done / superseded / discarded.
 
@@ -50,3 +52,19 @@ Append-only. Newest at the bottom.
   Q11 raised: baked light is fixed but highlights move with the eye, so what the bake holds.
 - 2026-11-19 : Q11 answered b, kept open: phase 3 builds a light map plus environment reflections
   first, and may compare the fully baked unlit form and AO-only on the same scene.
+- 2026-11-19 : committed the folder (`8c6ba9d`). Phase 3 detailed and all three sub-plans
+  reviewed. Claims checked:
+  `GLTFLoader` 0.186.1 imports `BufferGeometryUtils.js` and `SkeletonUtils.js` (phase 1 named only
+  the first); `RGBELoader` is a deprecated alias of `HDRLoader` since r180 (phase 1 corrected);
+  three's AgX is in `three.module.js` as GLSL, so the numpy port has a source to follow.
+  bpy 5.2.1's glTF exporter has `export_extras`, WebP, Draco and meshopt, but no switch to export
+  every UV map, so the light map rides the occlusion slot first (phase 3).
+  Found: three adds a light map and the environment's diffuse light together, which would count
+  the scene's indirect light twice; phase 3 drops the environment's diffuse term where a light map
+  is present. Q12 raised: what the scene is.
+- 2026-11-19 : Q12 answered b, a small room, plus the question of pretending the panel is a
+  bathroom-sized window. Assessed: scaling eye, panel and scene together about the panel centre
+  changes no pixel, so a bigger pretend window is the placement's existing `scale` below 1, and no
+  maths changes; the panel's viewing angle is what no scale changes. The room is modelled at real
+  size and `scale` swept on the Pixel (phase 3). Q13 raised and answered a: objects written fresh,
+  generic sibling builders ported where better, no dependency on the sibling repository.

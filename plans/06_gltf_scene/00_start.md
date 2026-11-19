@@ -270,6 +270,46 @@ Batch 2, raised 2026-11-19 while folding in Q4.
     other options" (user, 2026-11-19). Phase 3 builds b first; a and c are experiments it may run
     on the same scene for comparison.
 
+Batch 3, raised 2026-11-19 while detailing phase 3.
+
+- Q12: **What is the scene?** The panel is a window 71.4 by 154.8 mm (the `pixel7pro` screen config), seen from 15 to 40 cm.
+  Depth reads from things at different distances behind it moving against each other as the head
+  moves, and from surfaces that recede.
+  - a. A niche: an open-fronted box behind the panel, about half a metre to a metre deep, with
+    walls, a shelf or two, phase 2's three objects and a few more built the same way. Closed, so
+    the bake has bounded light and the receding walls carry the depth. The least modelling.
+  - b. A small room seen through the window, a few metres deep, lit by its own window or a lamp.
+    More "wow", several times the modelling and texture memory.
+  - c. A CC0 interior downloaded and re-baked by the script. Least modelling of the three for the
+    most scene, but the materials are someone else's and are not what phase 2 builds.
+  - Recommended: a, because it tests every part of the pipeline at the smallest size; b is the
+    next scene once a works.
+  - ANS: b, a small room (user, 2026-11-19), in two parts.
+    First, "the window does not have the real size of a pixel 7 screen. we pretend is as big as a
+    bathroom window?", with the project's original idea of a 40 inch TV behind it. Assessed: doable,
+    and it changes none of the maths. The screen frame's origin is the panel centre, and scaling
+    eye, panel and scene together by k about it leaves every ray, so every pixel, unchanged.
+    "The panel is a k times bigger window seen from k times further" is therefore exactly the scene
+    at scale 1/k behind the real panel, which is the placement's existing `scale`. What no scale
+    changes is the angle the panel covers: about 16 by 34 degrees at 25 cm on the phone, about 72
+    by 45 for a 40 inch TV at 60 cm. On the phone the choice is a keyhole (scale 1, a real-size
+    room behind a phone-sized hole, looked around by moving the head) or a dollhouse (scale 1/k,
+    the whole room in view, at the risk of reading as a miniature, which `05_threejs_scene` saw).
+    Widening the view without scaling the eye is the one form that breaks the window, and is not
+    done. So the room is modelled at real size and `scale` is swept on the Pixel.
+    Second, the objects: "we can lift some objects from house or just create a room with standard
+    elements inside as we tweak the methodology". See Q13.
+- Q13: **Where the room's objects come from.** The sibling project's generic builders (table,
+  chair, bed, sofa, books, plant) import only its mesh helpers (`builders/common.py`, about 460
+  lines) and `bpy`; its branded ones model recognisable products.
+  - a. Generic elements written fresh in abyss's Blender script (walls, floor, window, door,
+    table, chair, shelf with books, lamp), and a sibling builder ported, adapted and given a
+    generic name, when it is clearly better than what would be written. No dependency on the
+    sibling repository, and no branded products.
+  - b. abyss's script imports the sibling project's builders from its checkout.
+  - Recommended: a, because the sibling repository is personal and on its own environment and layout.
+  - ANS: a (user, 2026-11-19, "ok" to the proposal).
+
 ## Phases
 
 The plan of record is [`tracking.md`](tracking.md):
