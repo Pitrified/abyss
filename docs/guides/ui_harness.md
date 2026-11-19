@@ -8,7 +8,7 @@ what they do. Everything here runs headless, so it works on g7 unattended and in
 ```bash
 make vendor   # fetch and hash-check three.js, tasks-vision and the test portrait
 make clip     # write build/clips/synthetic_face.mjpeg
-make serve    # serve the UIs on http://127.0.0.1:8000/
+make serve    # serve the UIs on http://127.0.0.1:8001/
 make e2e      # the browser tests; not part of `make check`
 ```
 
@@ -33,6 +33,7 @@ uv run --no-sync playwright install chromium
 | `/version.js` | `export const VERSION`, a hash of every file under `ui/`, computed per request |
 | `/config.json?camera=&viewer=&screen=` | device configs from `abyss_devices.py` and the constants of the maths |
 | `/scene.json?screen=` | the scene for that panel, as segments from `abyss.render.scene.window_box` |
+| `/splats/<name>` | `~/data/splats/`: Gaussian splats and their placement files; `make e2e` serves `build/splats/` instead |
 
 `ui/vendor.toml` is the only third-party thing in git. Each npm package is pinned by version and by
 the integrity hash the registry publishes; `make vendor` checks every tarball against it and records
@@ -45,6 +46,9 @@ Every response carries a Content-Security-Policy. `connect-src 'self'` is the li
 `@mediapipe/tasks-vision` posts usage logs to `odml.pa.googleapis.com` every minute, and the
 policy is what stops it. The page cannot load or send anything to any host but the one serving it,
 and `make e2e` fails if it tries.
+No inline script runs either, with one exception: the page's import map, which maps `three` to the
+vendored copy for Spark, is allowed by its SHA-256. The server hashes the import maps of each HTML
+page it sends, so editing one needs nothing else.
 
 The page ports the eye position maths to JavaScript, but none of its numbers: device configs and
 constants (MediaPipe's assumed field of view, the eye offset in the face model, the bootstrap
@@ -63,10 +67,46 @@ length, the filter width) come from `/config.json`, built from the Python module
 | `scale=<float>` | freeze the head scale instead of bootstrapping it |
 | `delegate=GPU` | MediaPipe delegate; CPU by default |
 | `fps=<float>` | the clip's frame rate, for VIDEO-mode timestamps; default 30, which `make clip` writes |
+| `splat=<name>` | also draw the Gaussian splat placed by `/splats/<name>.json`; needs `screen=` |
+| `keep=<fraction>` | thin the splat evenly to this share of its splats; thinned splats keep their base colour only |
+| `sweep=<k,k,...>` | camera only: draw the splat at each share in turn, 3 s to settle and 7 s measured, logging the rate tier of each and a table at the end on `window.abyss.sweep` |
 
 With `source=`, the page publishes one entry per frame on `window.abyss.track` and sets
 `window.abyss.status` to `done` at the end. With the camera it keeps `window.abyss.latest` current.
 With `screen=`, each entry also carries the view projection `matrix` it drew with, row-major.
+
+## Splats
+
+A splat is a file and a placement file beside it, `~/data/splats/<name>.json`:
+
+```json
+{"file": "butterfly.spz", "position": [0.0, 0.0, -0.03], "quaternion": [1, 0, 0, 0], "scale": 0.04}
+```
+
+`position` is in metres in the screen frame (the panel at `z = 0`, the viewer at positive `z`), the
+`quaternion` is `x, y, z, w`, and `scale` multiplies the file's units. Every format Spark reads
+works: `.spz`, `.ply`, `.splat`, `.ksplat`, `.sog`. Files from 3DGS tools are usually `y` down and
+`z` forward, and `[1, 0, 0, 0]`, half a turn about `x`, stands them upright behind the panel.
+
+**A captured room is placed at full size, with the viewer inside it.** Shrunk to fit behind the
+panel, a room reads as a dollhouse seen from outside: its ceiling sits below the eye, and lowering
+the face shows less of it, which looks like a vertical flip. Put the splat's capture point (one of
+the cameras it was trained from) at a typical eye, `TYPICAL_EYE_M` in `abyss.ui.splat`, and the
+panel behaves as a window: a lower eye sees more ceiling.
+
+**Training on g7.** `scripts/train_splat.py <scene> <name>` trains with gsplat's
+`examples/simple_trainer.py` in gsplat's own environment (`~/repos/gsplat`, its `.venv`), converts
+the PLY to SPZ with Spark's `transcodeSpz` in headless Chromium (`abyss.ui.spz`), and writes the
+placement with `placement_at_camera`. Up is the capture cameras' mean up (`capture_up`), not the
+training frame's z: gsplat turns the world to the point cloud's axes, which rolled a corridor 27
+degrees. For a capture that circles a subject the script picks the camera far out and facing the
+middle; for anything else pass `--camera`, and `--scale` for metres per unit. `<scene>` is COLMAP's layout,
+`images/` and `sparse/0/`; gsplat scales the intrinsics to the images it finds, so an `images`
+folder of downscaled copies trains at that size. Each step is skipped when its output exists.
+
+SwiftShader draws a real splat at about 2 s a frame, so `make e2e` uses a five-point splat that
+`abyss.ui.splat` writes. On g7, Chromium uses the GPU with `--use-angle=vulkan` (seen: 2M splats at
+40 fps at the Pixel's resolution, headless).
 
 Every frame also updates `window.abyss.timing`: `last` and a rolling `median` over 60 frames of
 `landmarker`, `eye`, `matrix` and `draw` in milliseconds, their `total`, the frame `interval`, and
@@ -92,8 +132,10 @@ the log lists every download over 50 kB with its size, start and duration: the t
 `.wasm` finishing and `landmarker ready` is compiling and setup, not the network.
 
 The scene is drawn by three.js from the served segments. three.js's own cameras cannot express an
-off-axis frustum, so a bare `THREE.Camera` at the origin carries abyss's whole view projection as
-its projection matrix. `Matrix4.set` takes row-major arguments; passing the matrix to `fromArray`
+off-axis frustum, so a bare `THREE.Camera` sits at the eye, unrotated, and carries the off-axis
+frustum as its projection matrix; three multiplies it by the translation to the eye, which gives
+abyss's view projection. The camera has to be at the eye, not at the origin with the whole matrix
+as its projection: Spark sorts splats from the camera's position. `Matrix4.set` takes row-major arguments; passing the matrix to `fromArray`
 instead transposes it, and only the picture tests in `tests/e2e/test_page_scene.py` notice.
 
 ## Caching and compression
