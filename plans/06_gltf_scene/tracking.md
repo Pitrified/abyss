@@ -28,7 +28,7 @@ Analysis, the patterns carried over from a Cycles project, and the open question
 | #  | Phase                                   | Plan                                           | Status  |
 | -- | --------------------------------------- | ---------------------------------------------- | ------- |
 | 1  | a glTF model in the page, rate tier     | [`01_page_gltf.md`](01_page_gltf.md)           | in progress |
-| 2  | Blender to GLB, three test objects      | [`02_blender_export.md`](02_blender_export.md) | planned |
+| 2  | Blender to GLB, three test objects      | [`02_blender_export.md`](02_blender_export.md) | in progress |
 | 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | planned |
 
 Status values: draft / planned / in progress / done / superseded / discarded.
@@ -92,3 +92,33 @@ Append-only. Newest at the bottom.
   3.5 m back with its floor 1.4 m below the eye: through the phone's 71 x 155 mm window from 30 cm
   the view mostly looks down from the camera at the top, and a 0.85 m chair needs about 3.5 m to
   fit across.
+- 2026-11-19 : committed (`0fa6fb4`), `make serve` restarted for the Pixel. **Phase 2 started.**
+  Reviewed first: the plan holds. Claim checked: bpy 5.2.1 from uv's cache in a `uv run --script`
+  environment starts in 2.5 s and Cycles sees the Quadro through CUDA and OptiX.
+- 2026-11-19 : **Cycles reference camera.** `abyss.render.reference_camera` turns the frustum for
+  an eye into a Blender camera with lens shift. First draft off by up to 6 px on the shorter side:
+  the output size is never exactly the panel's aspect, the page stretches the frustum over it, and
+  Blender keeps square pixels. Fixed with Blender's pixel aspect; the unit test's pinhole follows
+  `BKE_camera_params_compute_viewplane` and lands within 0.01 px of abyss's projection. Checked in
+  Cycles itself: the five test markers land 0.6 to 0.9 px from Python's pixel for two eyes.
+- 2026-11-19 : **Blender to GLB.** `scripts/blender/` (inline metadata: Python 3.13, `bpy==5.2.1`):
+  meshes at real size with Bevel modifiers, sRGB-to-linear colours, a procedural wood (Wave rings
+  around x, wandered roughness, bump), a bake to colour, roughness and normal images saved with
+  `Image.save`, WebP export, and a read-back of the GLB that fails on a baked material without its
+  texture. Four test parts in 4 s, 364 kB: wood baked; nickel and dark gloss as constants; glass
+  with `KHR_materials_transmission` and `KHR_materials_ior`. The pip bpy ships without its Draco
+  and meshopt libraries.
+- 2026-11-19 : **found by the first comparison: the page drew the baked wood plain white.** The
+  page's CSP had `connect-src 'self'`, and three's glTF loader fetches a GLB's embedded images
+  through blob URLs; the texture failed with a console error only, which no test read. Fixed with
+  `connect-src 'self' blob:` (blob URLs are the page's own memory, not a host). The test GLB gains
+  a marker whose colour is only in an embedded PNG, and the model test now fails on any console
+  error; with the old policy it fails, naming the blocked texture.
+- 2026-11-19 : **page against Cycles**, `scripts/compare_reference.py`, test parts 1.6 m back:
+  mean difference over the model's pixels about 11 of 255. The rest is the wood's fine grain
+  (mipmaps against full-resolution sampling), the nickel's middle a little brighter in the page
+  (three's prefiltered environment against traced reflections), and the glass: three's
+  transmission refracts only what the page draws behind it, here the black clear colour, where
+  Cycles refracts the HDRI. A room behind the glass changes that, so it is phase 3's to judge.
+  `docs/guides/gltf_assets.md` written (Q10). `make check` 343, `make e2e` 57.
+  Open for phase 2: the Pixel's cost of the transmissive sphere.

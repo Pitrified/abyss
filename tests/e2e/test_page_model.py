@@ -4,7 +4,9 @@ The synthetic model's markers are projected with Python and each one's colour
 is looked for at that pixel in the frame read back from the canvas. The colour
 looked for is the one :mod:`abyss.ui.tonemap` predicts through the page's AgX
 and sRGB output, so the check covers the colour pipeline as well as the
-geometry: a lost tone mapping or a second sRGB encoding finds no marker.
+geometry: a lost tone mapping or a second sRGB encoding finds no marker, and
+nor does a texture that failed to load, since one marker's colour is only in
+its embedded image.
 """
 
 import base64
@@ -19,9 +21,9 @@ from abyss.render.frustum import project_points
 from abyss.render.frustum import view_projection_matrix
 from abyss.ui.browser import open_page
 from abyss.ui.browser import wait_until
-from abyss.ui.model import TEST_MODEL_COLOURS_LINEAR
 from abyss.ui.model import TEST_MODEL_NAME
 from abyss.ui.model import TEST_MODEL_POINTS
+from abyss.ui.model import drawn_colours_linear
 from abyss.ui.tonemap import lit_to_bgr8
 
 OUTPUT = (1280, 718)
@@ -74,6 +76,8 @@ def render_model(browser: Browser, base_url: str, eye: list[float]) -> np.ndarra
     data_url = page.evaluate("document.getElementById('scene').toDataURL('image/png')")
     page.context.close()
     assert not log.errors, log.errors
+    # A texture that fails to load is a console error, not a page error.
+    assert not [line for line in log.console if line.startswith("error")], log.console
     assert model["meshes"] == len(TEST_MODEL_POINTS)
     assert model["triangles"] == 8 * len(TEST_MODEL_POINTS)
     png = base64.b64decode(data_url.split(",", 1)[1])
@@ -108,7 +112,7 @@ def test_markers_land_where_python_projects_them_in_the_predicted_colour(
     frame = render_model(browser, base_url, eye)
     matrix = view_projection_matrix(get_screen("g7_internal"), np.array(eye))
     want = project_points(matrix, TEST_MODEL_POINTS, *OUTPUT)
-    for colour, pixel in zip(lit_to_bgr8(TEST_MODEL_COLOURS_LINEAR), want, strict=True):
+    for colour, pixel in zip(lit_to_bgr8(drawn_colours_linear()), want, strict=True):
         got = marker_centre(frame, colour, pixel)
         assert np.linalg.norm(got - pixel) <= TOLERANCE_PX, (
             colour.tolist(),

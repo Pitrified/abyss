@@ -96,8 +96,9 @@ def test_ui_folder_serves_index_with_csp(base: str) -> None:
 
 
 def test_csp_blocks_other_hosts() -> None:
-    """The point of the policy: fetches go to this server only."""
-    assert "connect-src 'self'" in CONTENT_SECURITY_POLICY
+    """The point of the policy: fetches go to this server or the page's own blobs."""
+    directives = [d.split(" ", 1) for d in CONTENT_SECURITY_POLICY.split("; ")]
+    assert ["connect-src", "'self' blob:"] in directives
     assert "wasm-unsafe-eval" in CONTENT_SECURITY_POLICY
 
 

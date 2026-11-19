@@ -33,7 +33,10 @@ Every response carries a Content-Security-Policy whose ``connect-src 'self'``
 keeps the page from reaching any host but this one. That is not hygiene for its
 own sake: ``@mediapipe/tasks-vision`` posts usage logs to
 ``odml.pa.googleapis.com`` once a minute, and the policy is what stops it.
-``'wasm-unsafe-eval'`` is the one relaxation, because MediaPipe is WebAssembly.
+``'wasm-unsafe-eval'`` is one relaxation, because MediaPipe is WebAssembly;
+``blob:`` in ``connect-src`` is the other, because three's glTF loader fetches a
+GLB's embedded images through blob URLs, which are the page's own memory, not a
+host.
 An HTML page's own import maps are allowed by their hash, since an import map is
 an inline script; no other inline script is.
 
@@ -82,7 +85,7 @@ DEFAULT_PORT = 8001
 CSP_DIRECTIVES = (
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
-    "connect-src 'self'",
+    "connect-src 'self' blob:",
     "img-src 'self' blob: data:",
     "media-src 'self' blob: mediastream:",
     "worker-src 'self' blob:",

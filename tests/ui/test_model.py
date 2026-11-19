@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 
+import cv2 as cv
 import numpy as np
 
 from abyss.ui.model import OCTAHEDRON_FACES
@@ -11,7 +12,9 @@ from abyss.ui.model import OCTAHEDRON_VERTICES
 from abyss.ui.model import TEST_MODEL_COLOURS_LINEAR
 from abyss.ui.model import TEST_MODEL_NAME
 from abyss.ui.model import TEST_MODEL_POINTS
+from abyss.ui.model import TEXTURED_MARKER
 from abyss.ui.model import write_test_model
+from abyss.ui.tonemap import srgb_encode
 
 
 def read_glb(path: Path) -> tuple[dict, bytes]:
@@ -47,12 +50,32 @@ def test_glb_holds_one_unlit_marker_per_point(tmp_path: Path) -> None:
     assert document["extensionsUsed"] == ["KHR_materials_unlit"]
     nodes = document["nodes"]
     assert np.allclose([n["translation"] for n in nodes], TEST_MODEL_POINTS)
-    for node, colour in zip(nodes, TEST_MODEL_COLOURS_LINEAR, strict=True):
+    for i, (node, colour) in enumerate(
+        zip(nodes, TEST_MODEL_COLOURS_LINEAR, strict=True)
+    ):
         primitive = document["meshes"][node["mesh"]]["primitives"][0]
         material = document["materials"][primitive["material"]]
         assert "KHR_materials_unlit" in material["extensions"]
-        factor = material["pbrMetallicRoughness"]["baseColorFactor"]
-        assert np.allclose(factor, [*colour, 1])
+        pbr = material["pbrMetallicRoughness"]
+        if i == TEXTURED_MARKER:
+            assert pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]
+            assert "baseColorTexture" in pbr
+            assert "TEXCOORD_0" in primitive["attributes"]
+        else:
+            assert np.allclose(pbr["baseColorFactor"], [*colour, 1])
+
+
+def test_textured_marker_carries_its_colour_in_an_embedded_png(tmp_path: Path) -> None:
+    """The texture is a PNG in the buffer, its texels the colour sRGB encoded."""
+    document, binary = read_glb(write_test_model(tmp_path) / f"{TEST_MODEL_NAME}.glb")
+    (image,) = document["images"]
+    assert image["mimeType"] == "image/png"
+    view = document["bufferViews"][image["bufferView"]]
+    png = binary[view["byteOffset"] : view["byteOffset"] + view["byteLength"]]
+    texels = cv.imdecode(np.frombuffer(png, np.uint8), cv.IMREAD_COLOR)
+    assert texels is not None
+    want = np.round(srgb_encode(TEST_MODEL_COLOURS_LINEAR[TEXTURED_MARKER]) * 255)
+    assert (texels[..., ::-1] == want).all()
 
 
 def test_geometry_reads_back_with_bounds_and_outward_faces(tmp_path: Path) -> None:

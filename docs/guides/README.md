@@ -16,6 +16,7 @@ interrupted by shell commands is harder to read.
 | [`phase5_live_runbook.md`](phase5_live_runbook.md) | running the head-coupled loop live on g7, with the known failures and what to record |
 | [`phone_runbook.md`](phone_runbook.md) | phase 4 of the phone webapp: the page on g4 and the Pixel, served by g7, with the mirroring check and what to record |
 | [`ui_harness.md`](ui_harness.md) | serving the browser UIs and running them headless in Chromium with a recorded face as the camera |
+| [`gltf_assets.md`](gltf_assets.md) | building glTF models with Blender headless, baking, and checking them against a Cycles render of the page's view |
 
 ## Notes
 

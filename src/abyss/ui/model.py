@@ -16,6 +16,9 @@ Why each choice:
   wrong transfer curve; a mid-tone does not.
 - **Node translations.** Every octahedron is one mesh at the origin, moved by
   its node, so the transforms in the file are exercised and not only the vertices.
+- **One textured marker.** Its colour is only in an embedded PNG, its factor
+  white, so a page that fails to load a GLB's images draws it white. The
+  ``connect-src`` policy once blocked exactly that, with nothing but a console line.
 
 Run as ``python -m abyss.ui.model`` to write it by hand.
 """
@@ -24,12 +27,15 @@ import json
 from pathlib import Path
 import struct
 
+import cv2 as cv
 from loguru import logger as lg
 import numpy as np
 
 from abyss.params.abyss_params import get_abyss_paths
 from abyss.ui.splat import IDENTITY_PLACEMENT
 from abyss.ui.splat import TEST_SPLAT_POINTS
+from abyss.ui.tonemap import srgb_decode
+from abyss.ui.tonemap import srgb_encode
 
 TEST_MODEL_NAME = "test_markers"
 
@@ -46,6 +52,11 @@ TEST_MODEL_COLOURS_LINEAR = np.array(
     ]
 )
 """One colour per point, scene-linear RGB as a glTF ``baseColorFactor`` holds it."""
+
+TEXTURED_MARKER = 3
+"""The marker whose colour comes from an embedded texture instead of its factor."""
+
+TEXTURE_PX = 2
 
 MARKER_RADIUS_M = 0.006
 """Centre to each vertex of an octahedron."""
@@ -85,6 +96,24 @@ def padded(data: bytes, fill: bytes) -> bytes:
     return data + fill * (-len(data) % 4)
 
 
+def texel_bgr(colour_linear: np.ndarray) -> np.ndarray:
+    """Return a linear colour as the 8-bit sRGB texel a texture stores, BGR."""
+    return np.round(srgb_encode(colour_linear) * 255)[::-1].astype(np.uint8)
+
+
+def drawn_colours_linear() -> np.ndarray:
+    """Return each marker's colour as the page shades it, the texel's after decoding.
+
+    Returns:
+        ``(N, 3)`` linear RGB: the factors, and for :data:`TEXTURED_MARKER` the
+        colour its 8-bit texel decodes to.
+    """
+    colours = TEST_MODEL_COLOURS_LINEAR.copy()
+    texel = texel_bgr(colours[TEXTURED_MARKER])[::-1] / 255
+    colours[TEXTURED_MARKER] = srgb_decode(texel)
+    return colours
+
+
 def write_glb(path: Path, document: dict, binary: bytes) -> None:
     """Write a GLB: a header, the JSON chunk and the binary chunk.
 
@@ -115,20 +144,28 @@ def markers_document(
         The glTF document and the bytes of its one buffer.
     """
     positions = (OCTAHEDRON_VERTICES * radius_m).astype("<f4")
+    uvs = np.full((len(positions), 2), 0.5, dtype="<f4")
     indices = OCTAHEDRON_FACES.astype("<u2")
+    texels = np.tile(
+        texel_bgr(colours_linear[TEXTURED_MARKER]), (TEXTURE_PX, TEXTURE_PX, 1)
+    )
+    png = cv.imencode(".png", texels)[1].tobytes()
     index_bytes = padded(indices.tobytes(), b"\x00")
-    binary = index_bytes + positions.tobytes()
-    materials = [
-        {
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [*map(float, colour), 1.0],
+    offsets = np.cumsum([0, len(index_bytes), positions.nbytes, uvs.nbytes])
+    binary = index_bytes + positions.tobytes() + uvs.tobytes() + png
+    materials = []
+    for i, colour in enumerate(colours_linear):
+        pbr = {"baseColorFactor": [*map(float, colour), 1.0], "metallicFactor": 0.0}
+        if i == TEXTURED_MARKER:
+            pbr = {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": {"index": 0},
                 "metallicFactor": 0.0,
-            },
-            "extensions": {"KHR_materials_unlit": {}},
-        }
-        for colour in colours_linear
-    ]
-    primitive = {"attributes": {"POSITION": 1}, "indices": 0}
+            }
+        materials.append(
+            {"pbrMetallicRoughness": pbr, "extensions": {"KHR_materials_unlit": {}}}
+        )
+    primitive = {"attributes": {"POSITION": 1, "TEXCOORD_0": 2}, "indices": 0}
     document = {
         "asset": {"version": "2.0", "generator": "abyss.ui.model"},
         "extensionsUsed": ["KHR_materials_unlit"],
@@ -142,6 +179,9 @@ def markers_document(
             {"primitives": [{**primitive, "material": i}]} for i in range(len(points))
         ],
         "materials": materials,
+        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "samplers": [{"magFilter": 9728, "minFilter": 9728}],
+        "textures": [{"source": 0, "sampler": 0}],
         "accessors": [
             {
                 "bufferView": 0,
@@ -157,6 +197,12 @@ def markers_document(
                 "min": positions.min(axis=0).tolist(),
                 "max": positions.max(axis=0).tolist(),
             },
+            {
+                "bufferView": 2,
+                "componentType": FLOAT,
+                "count": len(uvs),
+                "type": "VEC2",
+            },
         ],
         "bufferViews": [
             {
@@ -167,10 +213,17 @@ def markers_document(
             },
             {
                 "buffer": 0,
-                "byteOffset": len(index_bytes),
+                "byteOffset": int(offsets[1]),
                 "byteLength": positions.nbytes,
                 "target": ARRAY_BUFFER,
             },
+            {
+                "buffer": 0,
+                "byteOffset": int(offsets[2]),
+                "byteLength": uvs.nbytes,
+                "target": ARRAY_BUFFER,
+            },
+            {"buffer": 0, "byteOffset": int(offsets[3]), "byteLength": len(png)},
         ],
         "buffers": [{"byteLength": len(binary)}],
     }

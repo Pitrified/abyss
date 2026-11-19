@@ -70,6 +70,13 @@ def fake_camera_args(clip: Path | None) -> list[str]:
     ]
 
 
+GPU_ARGS = ("--use-angle=vulkan",)
+"""Chromium flags that draw WebGL on the GPU when headless; SwiftShader otherwise.
+
+Checked on g7's Quadro: the default and ``--use-angle=gl`` stay on SwiftShader.
+"""
+
+
 def find_chromium() -> Path | None:
     """Locate a Chromium executable other than Playwright's own.
 
@@ -91,7 +98,7 @@ def find_chromium() -> Path | None:
 
 
 def start_chromium(
-    pw: Playwright, clip: Path | None, *, headless: bool = True
+    pw: Playwright, clip: Path | None, *, headless: bool = True, gpu: bool = False
 ) -> Browser:
     """Start Chromium with a clip as the camera, on a running Playwright.
 
@@ -103,6 +110,7 @@ def start_chromium(
         pw: A started Playwright.
         clip: File to play as the camera, or None for no fake device.
         headless: False opens a window, which needs a display.
+        gpu: Draw WebGL on the GPU (:data:`GPU_ARGS`) rather than SwiftShader.
 
     Returns:
         The browser. The caller closes it.
@@ -110,7 +118,7 @@ def start_chromium(
     Raises:
         ChromiumNotFoundError: If neither is available.
     """
-    args = fake_camera_args(clip)
+    args = fake_camera_args(clip) + (list(GPU_ARGS) if gpu else [])
     if not os.environ.get(CHROMIUM_ENV):
         try:
             return pw.chromium.launch(headless=headless, args=args)
@@ -126,18 +134,21 @@ def start_chromium(
 
 
 @contextmanager
-def launch_chromium(clip: Path | None, *, headless: bool = True) -> Iterator[Browser]:
+def launch_chromium(
+    clip: Path | None, *, headless: bool = True, gpu: bool = False
+) -> Iterator[Browser]:
     """Start Playwright and one Chromium for a ``with`` block.
 
     Args:
         clip: File to play as the camera, or None for no fake device.
         headless: False opens a window, which needs a display.
+        gpu: Draw WebGL on the GPU rather than SwiftShader.
 
     Yields:
         The browser.
     """
     with sync_playwright() as pw:
-        browser = start_chromium(pw, clip, headless=headless)
+        browser = start_chromium(pw, clip, headless=headless, gpu=gpu)
         try:
             yield browser
         finally:
