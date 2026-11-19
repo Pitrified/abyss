@@ -8,6 +8,7 @@
 //   screen=<key>     screen registry key; draws the scene for that panel
 //   splat=<name>     a Gaussian splat in the scene too, from /splats/; needs screen=
 //   model=<name>     a glTF model in the scene too, from /models/; needs screen=
+//   tonemap=off      no AgX: lit colours straight to sRGB, to compare light
 //   keep=<fraction>  thin the splat to this share of its splats, for rate tests
 //   sweep=<k,k,...>  camera only: draw the splat at each share in turn and log
 //                    the rate of each; see sweep.js
@@ -54,7 +55,7 @@ function makeDrawer(config, sceneDoc) {
   if (!config.screen) return null;
   const canvas = document.getElementById("scene");
   canvas.hidden = false;
-  const sceneView = new SceneView(canvas, sceneDoc);
+  const sceneView = new SceneView(canvas, sceneDoc, { toneMapping: params.get("tonemap") !== "off" });
   const size = params.get("size");
   let last = null;
   const resize = () => {

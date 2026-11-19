@@ -20,6 +20,7 @@ from abyss.ui.browser import PageLog
 from abyss.ui.browser import open_page
 from abyss.ui.browser import start_chromium
 from abyss.ui.clip import write_clip
+from abyss.ui.model import write_light_map_model
 from abyss.ui.model import write_test_model
 from abyss.ui.serve import ServeConfig
 from abyss.ui.serve import running_server
@@ -49,7 +50,8 @@ def splats() -> Path:
 
 @pytest.fixture(scope="session")
 def models() -> Path:
-    """Write the synthetic test model, served instead of ~/data/models."""
+    """Write the synthetic test models, served instead of ~/data/models."""
+    write_light_map_model()
     return write_test_model()
 
 

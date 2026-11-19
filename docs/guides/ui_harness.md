@@ -70,6 +70,7 @@ length, the filter width) come from `/config.json`, built from the Python module
 | `fps=<float>` | the clip's frame rate, for VIDEO-mode timestamps; default 30, which `make clip` writes |
 | `splat=<name>` | also draw the Gaussian splat placed by `/splats/<name>.json`; needs `screen=` |
 | `model=<name>` | also draw the glTF model placed by `/models/<name>.json`; needs `screen=` |
+| `tonemap=off` | no AgX: lit colours go straight to sRGB, to compare light with a Cycles render |
 | `keep=<fraction>` | thin the splat evenly to this share of its splats; thinned splats keep their base colour only |
 | `sweep=<k,k,...>` | camera only: draw the splat at each share in turn, 3 s to settle and 7 s measured, logging the rate tier of each and a table at the end on `window.abyss.sweep` |
 
@@ -126,9 +127,21 @@ its textures, and the environment map gives the reflections. `environment` names
 `.hdr`; without one the model is lit by three's generated `RoomEnvironment`.
 `window.abyss.model` holds `{ name, file, meshes, triangles }` once it is loaded.
 
+A placement may also carry `"light_map": {"intensity": <float>}`. glTF has no light map slot, so a
+baked light map rides in each material's occlusion slot on the second UV set; with `light_map` the
+page moves it to three's `lightMap`, decodes it as sRGB and multiplies it by `intensity`. The light
+map already holds the scene's indirect light, and three adds the environment's diffuse light to a
+light map's, so the page removes the environment's diffuse term from those materials and keeps
+its specular, which is what moves with the eye. The patch replaces one line of three's
+`lights_fragment_maps` chunk, and the page throws `ShaderPatchError` if a three.js upgrade
+changed that line. [`gltf_assets.md`](gltf_assets.md) says how a light map is baked.
+
 `make e2e` checks the model path with a GLB of five unlit octahedra that `abyss.ui.model` writes,
 in mid-tone colours, at the test splat's points: each is looked for at its Python-projected pixel
-in the colour `abyss.ui.tonemap` predicts.
+in the colour `abyss.ui.tonemap` predicts. One takes its colour only from an embedded PNG, and the
+test fails on any console error, since a texture that fails to load says so only there. A second
+GLB, a light-mapped quad with no specular, is read back at the colour the light map alone gives;
+with the environment's diffuse light added as well it comes out 205 against 122.
 
 ## Colour
 

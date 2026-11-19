@@ -21,9 +21,12 @@ from abyss.render.frustum import project_points
 from abyss.render.frustum import view_projection_matrix
 from abyss.ui.browser import open_page
 from abyss.ui.browser import wait_until
+from abyss.ui.model import LIGHT_MAP_MODEL_NAME
+from abyss.ui.model import LIGHT_MAP_QUAD_M
 from abyss.ui.model import TEST_MODEL_NAME
 from abyss.ui.model import TEST_MODEL_POINTS
 from abyss.ui.model import drawn_colours_linear
+from abyss.ui.model import light_map_drawn_linear
 from abyss.ui.tonemap import lit_to_bgr8
 
 OUTPUT = (1280, 718)
@@ -51,20 +54,23 @@ MIN_PIXELS = 20
 MODEL_TIMEOUT_MS = 60_000
 
 
-def render_model(browser: Browser, base_url: str, eye: list[float]) -> np.ndarray:
-    """Draw the test model for an eye and read the frame back.
+def render_model(
+    browser: Browser, base_url: str, eye: list[float], name: str = TEST_MODEL_NAME
+) -> np.ndarray:
+    """Draw a test model for an eye and read the frame back.
 
     Args:
         browser: The browser.
         base_url: The server.
         eye: Camera-frame eye, metres.
+        name: The test model.
 
     Returns:
         The frame, BGR, at :data:`OUTPUT` size.
     """
     eye_text = ",".join(str(v) for v in eye)
     url = f"{base_url}/phone_web/?screen=g7_internal&eye={eye_text}"
-    url += f"&size={OUTPUT[0]}x{OUTPUT[1]}&model={TEST_MODEL_NAME}"
+    url += f"&size={OUTPUT[0]}x{OUTPUT[1]}&model={name}"
     page, log = open_page(browser, url)
     wait_until(
         page, "['done', 'error'].includes(window.abyss.status)", MODEL_TIMEOUT_MS
@@ -78,8 +84,9 @@ def render_model(browser: Browser, base_url: str, eye: list[float]) -> np.ndarra
     assert not log.errors, log.errors
     # A texture that fails to load is a console error, not a page error.
     assert not [line for line in log.console if line.startswith("error")], log.console
-    assert model["meshes"] == len(TEST_MODEL_POINTS)
-    assert model["triangles"] == 8 * len(TEST_MODEL_POINTS)
+    if name == TEST_MODEL_NAME:
+        assert model["meshes"] == len(TEST_MODEL_POINTS)
+        assert model["triangles"] == 8 * len(TEST_MODEL_POINTS)
     png = base64.b64decode(data_url.split(",", 1)[1])
     frame = cv.imdecode(np.frombuffer(png, np.uint8), cv.IMREAD_COLOR)
     assert frame is not None
@@ -119,3 +126,30 @@ def test_markers_land_where_python_projects_them_in_the_predicted_colour(
             got,
             pixel,
         )
+
+
+LIGHT_MAP_WINDOW_PX = 5
+"""Half-width of the patch read at the quad's centre."""
+
+
+def test_light_map_lights_the_quad_and_the_environment_adds_no_diffuse(
+    browser: Browser, base_url: str
+) -> None:
+    """The quad shows the light map's irradiance times albedo over pi, and no more.
+
+    The page lights a model by its environment as well, and three adds the
+    environment's diffuse light to a light map's. A light map already holds the
+    scene's indirect light, so the page drops the environment's diffuse term
+    where there is one; the quad has no specular, so its colour is the light
+    map's alone. Counted twice, it comes out brighter.
+    """
+    eye = [0.0, 0.1005, 0.6]
+    frame = render_model(browser, base_url, eye, LIGHT_MAP_MODEL_NAME)
+    matrix = view_projection_matrix(get_screen("g7_internal"), np.array(eye))
+    centre = np.array([LIGHT_MAP_QUAD_M[:3]])
+    x, y = (round(v) for v in project_points(matrix, centre, *OUTPUT)[0])
+    w = LIGHT_MAP_WINDOW_PX
+    patch = frame[y - w : y + w + 1, x - w : x + w + 1].reshape(-1, 3)
+    got = np.median(patch, axis=0)
+    want = lit_to_bgr8(light_map_drawn_linear())
+    assert np.abs(got - want).max() <= COLOUR_TOLERANCE, (got, want)

@@ -14,6 +14,17 @@ Written to ``build/reference/``: ``<name>_page.png``, ``<name>_cycles.png``
 reference over the page's background, and their difference four times
 brightened. The mean difference over the model's pixels is printed per channel.
 
+``--blend`` renders the reference from ``<name>.blend`` beside the model, the
+scene before any bake with its own lamps and procedural materials, instead of
+importing the GLB: that is the reference for baked light. The comparison is
+then also made region by region, by mean colour over a grid of cells the model
+covers, which is what shows a light map scaled wrong or light counted twice.
+
+``--linear`` turns tone mapping off on both sides (the page's ``tonemap=off``,
+Blender's ``Standard`` view), so the comparison measures light alone: Blender's
+AgX and three.js's are separate implementations, and on the room they differ
+by about 15% in luminance, with three's a little cooler.
+
 ``--markers`` checks the camera instead of the look: for the test markers GLB
 (``abyss.ui.model``), each marker's centroid in the Cycles frame is compared with
 the pixel Python projects it to. That is what shows the lens shift and the axis
@@ -62,13 +73,18 @@ def write_view(name: str, models: Path, args: argparse.Namespace, out: Path) -> 
     """Write the view JSON the Blender script renders."""
     placement = json.loads((models / f"{name}.json").read_text())
     environment = placement.get("environment")
+    model = models / placement["file"]
+    if args.blend:
+        model = model.with_suffix(".blend")
+        environment = None
     view = {
         "camera": cycles_camera(
             get_screen(args.screen), np.array(args.eye), *args.size
         ),
         "placement": blender_placement(placement),
-        "model": str(models / placement["file"]),
+        "model": str(model),
         "environment": str(models / environment) if environment else None,
+        "view_transform": "Standard" if args.linear else "AgX",
     }
     path = out / f"{name}_view.json"
     path.write_text(json.dumps(view, indent=1) + "\n")
@@ -112,6 +128,8 @@ def render_page(name: str, models: Path, args: argparse.Namespace, png: Path) ->
     """Draw the model's fixed-eye frame on the GPU and save the canvas."""
     eye = ",".join(str(v) for v in args.eye)
     query = f"screen={args.screen}&eye={eye}&size={args.size[0]}x{args.size[1]}"
+    if args.linear:
+        query += "&tonemap=off"
     config = replace(ServeConfig.default(), models_dir=models)
     with running_server(config) as base, launch_chromium(None, gpu=True) as browser:
         page, log = open_page(browser, f"{base}/phone_web/?{query}&model={name}")
@@ -143,6 +161,49 @@ def compare(name: str, args: argparse.Namespace, out: Path) -> None:
     )
     shown = np.clip(diff * DIFF_GAIN, 0, 255).astype(np.uint8)
     cv.imwrite(str(out / f"{name}_compare.png"), np.hstack([page, over, shown]))
+    if args.blend:
+        compare_regions(page, over, covered)
+
+
+GRID = (6, 12)
+"""Columns and rows of the region comparison, on a portrait panel."""
+
+MIN_COVERED = 0.9
+"""A cell counts only if the model covers this share of it."""
+
+
+def compare_regions(
+    page: np.ndarray, reference: np.ndarray, covered: np.ndarray
+) -> None:
+    """Compare mean colour cell by cell, and print the cells and a summary.
+
+    The page's luminance over the reference's, per cell, says whether the light
+    is scaled right (near 1 everywhere), counted twice (above 1 everywhere), or
+    falls off differently (a gradient across the grid).
+    """
+    height, width = covered.shape
+    columns, rows = GRID
+    weights = np.array([0.0722, 0.7152, 0.2126])
+    ratios = np.full((rows, columns), np.nan)
+    for row in range(rows):
+        for column in range(columns):
+            cell = (
+                slice(row * height // rows, (row + 1) * height // rows),
+                slice(column * width // columns, (column + 1) * width // columns),
+            )
+            if covered[cell].mean() < MIN_COVERED:
+                continue
+            page_lum = page[cell].reshape(-1, 3).mean(axis=0) @ weights
+            reference_lum = reference[cell].reshape(-1, 3).mean(axis=0) @ weights
+            ratios[row, column] = page_lum / max(reference_lum, 1.0)
+    for row in ratios:
+        lg.info("  " + " ".join("  -  " if np.isnan(r) else f"{r:5.2f}" for r in row))
+    found = ratios[~np.isnan(ratios)]
+    lg.info(
+        f"page / reference luminance over {found.size} cells: median "
+        f"{np.median(found):.2f}, 10th {np.percentile(found, 10):.2f}, "
+        f"90th {np.percentile(found, 90):.2f}"
+    )
 
 
 def check_markers(args: argparse.Namespace, out: Path) -> None:
@@ -188,6 +249,12 @@ def main() -> None:
         "--size", type=lambda s: [int(v) for v in s.split("x")], default=[541, 1163]
     )
     parser.add_argument("--samples", type=int, default=32)
+    parser.add_argument(
+        "--blend", action="store_true", help="reference from <name>.blend"
+    )
+    parser.add_argument(
+        "--linear", action="store_true", help="no tone mapping on either side"
+    )
     parser.add_argument(
         "--markers", action="store_true", help="check the camera on the test markers"
     )

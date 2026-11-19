@@ -230,6 +230,143 @@ def markers_document(
     return document, binary
 
 
+LIGHT_MAP_MODEL_NAME = "test_light_map"
+
+LIGHT_MAP_QUAD_M = (0.0, 0.0, -0.1, 0.04)
+"""Centre x, y, z and side of the light-mapped quad, screen frame, metres."""
+
+LIGHT_MAP_ALBEDO = 0.5
+"""The quad's linear base colour, grey."""
+
+LIGHT_MAP_TEXEL = 153
+"""The light map's one value, 8-bit sRGB: 0.6 encoded."""
+
+LIGHT_MAP_INTENSITY = np.pi
+"""What the page multiplies the decoded light map by, as a placement gives it."""
+
+
+def light_map_drawn_linear() -> np.ndarray:
+    """Return the quad's colour as the page should shade it, before tone mapping.
+
+    The light map is irradiance, so the quad's radiance is irradiance times
+    the Lambert term, albedo over pi; the environment adds no diffuse light on
+    top, and the quad has no specular, so nothing else reaches it.
+
+    Returns:
+        Linear RGB.
+    """
+    irradiance = srgb_decode(np.array(LIGHT_MAP_TEXEL / 255)) * LIGHT_MAP_INTENSITY
+    return np.full(3, LIGHT_MAP_ALBEDO * irradiance / np.pi)
+
+
+def light_map_document() -> tuple[dict, bytes]:
+    """Describe the light-mapped quad: occlusion slot on UV set 1, no specular.
+
+    Returns:
+        The glTF document and the bytes of its one buffer.
+    """
+    x, y, z, side = LIGHT_MAP_QUAD_M
+    half = side / 2
+    positions = np.array(
+        [
+            [x - half, y - half, z],
+            [x + half, y - half, z],
+            [x + half, y + half, z],
+            [x - half, y + half, z],
+        ],
+        dtype="<f4",
+    )
+    normals = np.tile(np.array([0, 0, 1], dtype="<f4"), (4, 1))
+    uvs = np.array([[0, 1], [1, 1], [1, 0], [0, 0]], dtype="<f4")
+    indices = np.array([0, 1, 2, 0, 2, 3], dtype="<u2")
+    texels = np.full((TEXTURE_PX, TEXTURE_PX, 3), LIGHT_MAP_TEXEL, dtype=np.uint8)
+    png = cv.imencode(".png", texels)[1].tobytes()
+    parts = [
+        padded(indices.tobytes(), b"\x00"),
+        positions.tobytes(),
+        normals.tobytes(),
+        uvs.tobytes(),
+        uvs.tobytes(),
+        png,
+    ]
+    offsets = np.cumsum([0, *map(len, parts)])
+    views = [
+        {"buffer": 0, "byteOffset": int(offsets[i]), "byteLength": len(part)}
+        for i, part in enumerate(parts)
+    ]
+    accessors = [
+        {
+            "bufferView": 0,
+            "componentType": UNSIGNED_SHORT,
+            "count": 6,
+            "type": "SCALAR",
+        },
+        {
+            "bufferView": 1,
+            "componentType": FLOAT,
+            "count": 4,
+            "type": "VEC3",
+            "min": positions.min(axis=0).tolist(),
+            "max": positions.max(axis=0).tolist(),
+        },
+        {"bufferView": 2, "componentType": FLOAT, "count": 4, "type": "VEC3"},
+        {"bufferView": 3, "componentType": FLOAT, "count": 4, "type": "VEC2"},
+        {"bufferView": 4, "componentType": FLOAT, "count": 4, "type": "VEC2"},
+    ]
+    attributes = {"POSITION": 1, "NORMAL": 2, "TEXCOORD_0": 3, "TEXCOORD_1": 4}
+    document = {
+        "asset": {"version": "2.0", "generator": "abyss.ui.model"},
+        "extensionsUsed": ["KHR_materials_specular"],
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [
+            {"primitives": [{"attributes": attributes, "indices": 0, "material": 0}]}
+        ],
+        "materials": [
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [LIGHT_MAP_ALBEDO] * 3 + [1.0],
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0,
+                },
+                "occlusionTexture": {"index": 0, "texCoord": 1},
+                "extensions": {"KHR_materials_specular": {"specularFactor": 0.0}},
+            }
+        ],
+        "images": [{"bufferView": 5, "mimeType": "image/png"}],
+        "samplers": [{"magFilter": 9728, "minFilter": 9728}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"byteLength": int(offsets[-1])}],
+    }
+    return document, b"".join(parts)
+
+
+def write_light_map_model(folder: Path | None = None) -> Path:
+    """Write the light-mapped quad and its placement file, which turns the map on.
+
+    Args:
+        folder: Where to write; defaults to the build folder's ``models/``.
+
+    Returns:
+        The folder, which holds ``<LIGHT_MAP_MODEL_NAME>.glb`` and ``.json``.
+    """
+    folder = folder or get_abyss_paths().test_models_fol
+    folder.mkdir(parents=True, exist_ok=True)
+    glb = folder / f"{LIGHT_MAP_MODEL_NAME}.glb"
+    write_glb(glb, *light_map_document())
+    placement = {
+        "file": glb.name,
+        **IDENTITY_PLACEMENT,
+        "light_map": {"intensity": LIGHT_MAP_INTENSITY},
+    }
+    (folder / f"{LIGHT_MAP_MODEL_NAME}.json").write_text(json.dumps(placement) + "\n")
+    lg.info(f"Wrote {glb}")
+    return folder
+
+
 def write_test_model(folder: Path | None = None) -> Path:
     """Write the test model and its placement file.
 
@@ -254,3 +391,4 @@ def write_test_model(folder: Path | None = None) -> Path:
 
 if __name__ == "__main__":
     write_test_model()
+    write_light_map_model()

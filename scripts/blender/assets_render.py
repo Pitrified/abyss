@@ -75,24 +75,36 @@ def camera(view: dict) -> None:
 def render_reference(view_file: Path, out: Path, samples: int) -> None:
     """Render the view a JSON file from abyss describes, to a PNG with alpha.
 
+    A ``.glb`` model is imported and lit by the environment alone, as the
+    page lights it. A ``.blend`` is a scene with its own lamps and materials,
+    rendered as it is: the reference for baked light.
+
     Args:
         view_file: ``camera``, ``placement``, ``model`` and ``environment``.
         out: The PNG to write.
         samples: Cycles samples; 32 is clean on matte surfaces.
     """
     view = json.loads(view_file.read_text())
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if view["model"].endswith(".blend"):
+        bpy.ops.wm.open_mainfile(filepath=view["model"])
+        for obj in [o for o in bpy.data.objects if o.type == "CAMERA"]:
+            bpy.data.objects.remove(obj)
+        roots = [o for o in bpy.context.scene.objects if o.parent is None]
+        place(roots, view["placement"])
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        environment(Path(view["environment"]) if view["environment"] else None)
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=view["model"])
+        place([obj for obj in bpy.data.objects if obj not in before], view["placement"])
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     use_gpu()
     scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
     scene.render.film_transparent = True
-    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.view_transform = view.get("view_transform", "AgX")
     scene.view_settings.look = "None"
-    environment(Path(view["environment"]) if view["environment"] else None)
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=view["model"])
-    place([obj for obj in bpy.data.objects if obj not in before], view["placement"])
     camera(view["camera"])
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"

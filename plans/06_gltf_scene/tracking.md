@@ -29,7 +29,7 @@ Analysis, the patterns carried over from a Cycles project, and the open question
 | -- | --------------------------------------- | ---------------------------------------------- | ------- |
 | 1  | a glTF model in the page, rate tier     | [`01_page_gltf.md`](01_page_gltf.md)           | in progress |
 | 2  | Blender to GLB, three test objects      | [`02_blender_export.md`](02_blender_export.md) | in progress |
-| 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | planned |
+| 3  | a scene behind the glass                | [`03_scene.md`](03_scene.md)                   | in progress |
 
 Status values: draft / planned / in progress / done / superseded / discarded.
 
@@ -122,3 +122,40 @@ Append-only. Newest at the bottom.
   Cycles refracts the HDRI. A room behind the glass changes that, so it is phase 3's to judge.
   `docs/guides/gltf_assets.md` written (Q10). `make check` 343, `make e2e` 57.
   Open for phase 2: the Pixel's cost of the transmissive sphere.
+- 2026-11-19 : committed (`d253f49`). **Phase 3 started.** Reviewed first: the plan holds. Checked
+  in three 0.186.1: the environment's diffuse light enters as `iblIrradiance`, inside
+  `RE_IndirectSpecular_Physical`, and a light map's as `irradiance * BRDF_Lambert`; the patch
+  removes the first line from `lights_fragment_maps`. Probed in bpy: an image on a "glTF Material
+  Output" group's `Occlusion` socket, through a UV Map node, exports as `occlusionTexture` with
+  `texCoord: 1` and its RGB intact; a panorama camera turned (pi/2, 0, -pi/2) matches three's
+  equirectangular convention.
+- 2026-11-19 : **light map in the page, test first.** `light_map.intensity` in a placement moves
+  each occlusion texture to `lightMap` (sRGB, scaled) and drops the environment's diffuse term
+  (`onBeforeCompile`, a named error if three's chunk changes). Test GLB: a quad, albedo 0.5, no
+  specular (`KHR_materials_specular`), a uniform light map. The first prediction landed 6/255 from
+  what the environment alone gave, too close to discriminate; at intensity pi it is 122 predicted,
+  179 before the change, 122 after, 205 with the light counted twice.
+- 2026-11-19 : **the room** (`scripts/blender/assets_room.py`, `build_assets.py room`): 3.2 by
+  3.5 by 2.7 m, the panel a hole in a front wall that stands in front of the panel's plane (behind
+  it, the hole's sides would show) and is not exported; window with a sky plane, ceiling and floor
+  lamps for the bake only; wood floor, table and shelf baked, plaster, painted door and chair,
+  books, rug, a floor lamp; the test parts on the table. One 2048 light map atlas over 57
+  materials; metal, glass, sky and shade without. 69 meshes, 25,552 triangles, 2.4 MB with 13
+  images, plus a 1.2 MB panorama. About 5 minutes on the Quadro, most of it the light map. At 256
+  samples the walls were blotchy (Cycles does not denoise a bake); 1024 is clean.
+- 2026-11-19 : **room against Cycles** rendering the `.blend` saved before any bake (procedural
+  materials, real lamps). Through AgX on both sides: median cell luminance 1.15, the page a little
+  cooler. Two experiments to explain it: environment specular off on light-mapped materials changed
+  nothing to two decimals (matte surfaces); tone mapping off on both sides gave **median 1.02, 10th
+  percentile 0.98, 90th 1.13**, mean difference about 7/255. So the light map and its pi are right
+  and the 15% is Blender's AgX against three's. With the light counted twice: median 1.55.
+  Tolerance set from that: without tone mapping, median within 5% and the middle 80% of cells
+  within 15%. `--linear` (page `tonemap=off`, Blender `Standard`) and `--blend` made permanent in
+  `compare_reference.py`. The residue: room-centre reflections on the nickel can and spheres,
+  thin book edges (light map texels), the wood's finest grain.
+- 2026-11-19 : scale sweep placements written (`room.json`, `room_s0.5.json`, `room_s0.25.json`),
+  each scaled about the panel's centre. Headless on the GPU at 1 and 0.25: a keyhole onto the table
+  and shelf, and a smaller room with more of it in view. Docs: `ui_harness.md` (light maps,
+  `tonemap=off`), `gltf_assets.md` (the room and its light map), `phone_runbook.md` section 7.
+  `make check` 343, `make e2e` 58. Open: the Pixel for phases 1 to 3 (rates, the glass, the scale
+  judgement), and the optional Q11a and Q11c comparison forms.

@@ -18,12 +18,49 @@ import * as THREE from "three";
 // A scene colour, BGR 0 to 255, as display (sRGB) values.
 const rgb = ([b, g, r]) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
+// The environment's diffuse light, as three adds it beside a light map's.
+const ENVIRONMENT_DIFFUSE = "iblIrradiance += getIBLIrradiance( geometryNormal );";
+
+// A baked light map rides in a glTF's occlusion slot on its second UV set,
+// since glTF has no light map slot: move each one to `lightMap`, where three
+// adds it as irradiance. It is stored as 8-bit sRGB scaled into range, so it
+// is decoded as sRGB and multiplied back by `intensity`. The map already holds
+// the scene's indirect light, so the environment's diffuse light is dropped
+// from these materials or it would be counted twice; its specular, which is
+// what moves with the eye, stays.
+function useLightMaps(model, intensity) {
+  if (!THREE.ShaderChunk.lights_fragment_maps.includes(ENVIRONMENT_DIFFUSE)) {
+    const err = new Error("three's lights_fragment_maps changed: the light map patch no longer applies");
+    err.name = "ShaderPatchError";
+    throw err;
+  }
+  model.traverse((node) => {
+    const material = node.material;
+    if (!node.isMesh || !material.aoMap) return;
+    material.lightMap = material.aoMap;
+    material.lightMap.colorSpace = THREE.SRGBColorSpace;
+    material.lightMapIntensity = intensity;
+    material.aoMap = null;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <lights_fragment_maps>",
+        THREE.ShaderChunk.lights_fragment_maps.replace(ENVIRONMENT_DIFFUSE, ""),
+      );
+    };
+    material.customProgramCacheKey = () => "light-mapped";
+    material.needsUpdate = true;
+  });
+}
+
 export class SceneView {
-  constructor(canvas, sceneDoc) {
+  // `toneMapping` false draws scene-linear light straight to sRGB, for
+  // comparing light with a reference whose tone mapper is another
+  // implementation of AgX.
+  constructor(canvas, sceneDoc, { toneMapping = true } = {}) {
     // preserveDrawingBuffer so a test can read the frame back after drawing.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMapping = toneMapping ? THREE.AgXToneMapping : THREE.NoToneMapping;
     this.renderer.setClearColor(rgb(sceneDoc.background));
     this.scene = new THREE.Scene();
     const positions = sceneDoc.segments.flat(2);
@@ -98,6 +135,7 @@ export class SceneView {
     model.quaternion.set(...placement.quaternion);
     model.scale.setScalar(placement.scale);
     this.scene.environment = await this.loadEnvironment(placement.environment);
+    if (placement.light_map) useLightMaps(model, placement.light_map.intensity);
     this.scene.add(model);
     let meshes = 0;
     let triangles = 0;

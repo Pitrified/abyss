@@ -222,6 +222,24 @@ https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel
 the fps and the `draw` median, and the `model` line the triangle count. And a sentence on how it
 looks: upright, real-sized, does the varnish catch the light as the head moves.
 
+**The test parts and the room.** `test_objects` is four parts built in Blender (a baked wooden
+box, a nickel can, a transmissive glass sphere, a dark gloss sphere). `room` is a small room at its
+real size, light baked, with those parts on its table; `room_s0.5` and `room_s0.25` are the same
+file shrunk about the panel's centre, which is the panel pretending to be a window two and four
+times larger. Look at each the same way, then log:
+
+```
+https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel7pro&delegate=GPU&model=test_objects
+https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel7pro&delegate=GPU&model=room
+https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel7pro&delegate=GPU&model=room_s0.5
+https://g7.tail5dff8b.ts.net:8443/phone_web/?camera=pixel7pro_front&screen=pixel7pro&delegate=GPU&model=room_s0.25
+```
+
+**Record**: fps for each; whether the glass sphere costs frames (it is the one transmissive
+material); for the room, whether its depth reads as the head moves and the highlights on the can
+and the spheres move with the eye; across the three scales, which reads as a real room and which as
+a miniature, and which you would rather look into.
+
 ## Log template
 
 ```markdown
